@@ -4,6 +4,7 @@ import { MapView } from "./MapView";
 import { FarmaciaCard } from "./FarmaciaCard";
 import { FARMACIAS_MOCK, ESTADOS_BRASIL } from "@/data/mock";
 import { useFarmacias, useFarmaciasProximas, useCidades, useBairros } from "@/hooks/useFarmacias";
+import { semAcento } from "@/lib/utils";
 
 interface BuscaSectionProps {
   locationActive: boolean;
@@ -11,11 +12,6 @@ interface BuscaSectionProps {
 }
 
 // ─── Utilitários de texto ──────────────────────────────────────────────────────
-
-/** Remove acentos e converte para minúsculas — para comparação insensível a acento */
-function semAcento(s: string) {
-  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
 
 /** Converte "SAO PAULO" → "Sao Paulo" (Title Case) para exibição mais agradável */
 function titleCase(s: string) {

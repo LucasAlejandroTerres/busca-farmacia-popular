@@ -86,9 +86,9 @@ Os 17,8% restantes foram descartados por imprecisão ou ausência de endereço u
 | Camada | Tecnologia |
 |---|---|
 | Frontend | React + TypeScript (Vite) |
-| Mapas | Leaflet / React Leaflet |
+| Mapas | Leaflet / React Leaflet + OpenStreetMap |
 | UI | Tailwind CSS + Radix UI (shadcn/ui) |
-| Banco de dados | Supabase (PostgreSQL + PostGIS + RLS) |
+| Dados | Arquivos JSON estáticos, um por estado |
 | ETL | Python (pandas, requests, python-dotenv) |
 | Deploy | Vercel + domínio próprio |
 
@@ -101,10 +101,10 @@ busca-farmacia-popular/
 ├── etl/
 │   ├── parse_farmacias.py        # Extração e limpeza da planilha oficial
 │   ├── geocode_google.py         # Geocodificação via Google Maps API
-│   └── upload_supabase.py        # Carga dos dados no Supabase
+│   └── gerar_json.py             # Gera os JSON por estado que o site consulta
 ├── data/
-│   ├── farmacias_clean.csv       # gerado pelo parse_farmacias.py (não versionado)
-│   └── farmacias_geocoded.csv    # gerado pelo geocode_google.py (não versionado)
+│   ├── farmacias_clean.csv       # gerado pelo parse_farmacias.py
+│   └── farmacias_geocoded.csv    # gerado pelo geocode_google.py
 ├── frontend/
 │   └── Farmacia-Acessivel/
 │       └── artifacts/
@@ -119,20 +119,20 @@ busca-farmacia-popular/
 
 ```bash
 git clone https://github.com/LucasAlejandroTerres/busca-farmacia-popular.git
-cd frontend/Farmacia-Acessivel/artifacts/busca-farmacia
-npm install
-# Crie um .env baseado no .env.example com suas credenciais do Supabase
-npm run dev
+cd busca-farmacia-popular/frontend/Farmacia-Acessivel
+pnpm install
+cd artifacts/busca-farmacia
+pnpm dev
 ```
 
 Para rodar o ETL do zero:
 
 ```bash
 pip install pandas requests python-dotenv openpyxl
-# Configure GOOGLE_GEOCODING_API_KEY e SUPABASE_SECRET_KEY no .env
+# Configure GOOGLE_GEOCODING_API_KEY no .env
 python etl/parse_farmacias.py
 python etl/geocode_google.py
-python etl/upload_supabase.py
+python etl/gerar_json.py
 ```
 
 ---

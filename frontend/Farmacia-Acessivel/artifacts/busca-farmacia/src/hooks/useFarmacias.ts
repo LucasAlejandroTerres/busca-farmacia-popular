@@ -1,23 +1,52 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../lib/supabase';
-import type { Farmacia } from '../data/mock';
+import { ESTADOS_BRASIL, type Farmacia } from '../data/mock';
+import { semAcento } from '../lib/utils';
+
+// Os dados são arquivos estáticos (public/dados/<UF>.json), gerados por etl/gerar_json.py.
+type Linha = [nome: string, endereco: string, bairro: string, cidade: string, lat: number, lng: number];
+
+const cache = new Map<string, Promise<Farmacia[]>>();
+
+function carregarEstado(uf: string): Promise<Farmacia[]> {
+  let dados = cache.get(uf);
+  if (!dados) {
+    dados = buscarEstado(uf);
+    dados.catch(() => cache.delete(uf)); // falhou: a próxima busca tenta de novo
+    cache.set(uf, dados);
+  }
+  return dados;
+}
+
+async function buscarEstado(uf: string): Promise<Farmacia[]> {
+  const resp = await fetch(`${import.meta.env.BASE_URL}dados/${uf}.json`);
+  if (!resp.ok) throw new Error(`Erro ${resp.status} ao carregar ${uf}`);
+  const linhas: Linha[] = await resp.json();
+  const base = (ESTADOS_BRASIL.indexOf(uf) + 1) * 100_000; // id único entre estados
+  return linhas.map(([nome, endereco, bairro, cidade, lat, lng], i) => ({
+    id: base + i, nome, endereco, bairro, cidade, uf, lat, lng, telefone: '',
+  }));
+}
+
+// ponytail: "Todos" e GPS baixam os 27 estados (uns 720 KB comprimidos); separar por região se pesar
+async function carregar(uf?: string): Promise<Farmacia[]> {
+  return (await Promise.all((uf ? [uf] : ESTADOS_BRASIL).map(carregarEstado))).flat();
+}
+
+const contem = (texto: string, termo?: string) => !termo || semAcento(texto).includes(semAcento(termo.trim()));
+
+const unicos = (nomes: string[]) => Array.from(new Set(nomes)).filter(Boolean).sort();
+
+// Maior cidade da base: São Paulo, com 751. O limite só corta buscas pelo estado inteiro.
+const LIMITE = 1000;
 
 // ─── Busca por filtros (UF, cidade, bairro) ───────────────────────────────────
 export function useFarmacias(uf?: string, cidade?: string, bairro?: string) {
   return useQuery({
     queryKey: ['farmacias', uf, cidade, bairro],
-    queryFn: async () => {
-      let query = supabase.from('farmacias').select('*').limit(200);
-
-      if (uf) query = query.eq('uf', uf);
-      if (cidade) query = query.ilike('municipio', `%${cidade}%`);
-      if (bairro) query = query.ilike('bairro', `%${bairro}%`);
-
-      const { data, error } = await query;
-      if (error) throw new Error(error.message);
-
-      return mapRows(data);
-    },
+    queryFn: async () =>
+      (await carregar(uf))
+        .filter((f) => contem(f.cidade, cidade) && contem(f.bairro, bairro))
+        .slice(0, LIMITE),
     enabled: !!(uf || cidade || bairro),
   });
 }
@@ -32,50 +61,7 @@ export function useFarmaciasProximas(
     queryKey: ['farmacias-proximas', lat, lng, raioKm],
     queryFn: async () => {
       if (lat === null || lng === null) return [];
-
-      const BUSCA_KM = raioKm * 4; // margem generosa para bounding box
-      const deltaLat = BUSCA_KM / 111;
-      const deltaLng = BUSCA_KM / (111 * Math.cos(lat * Math.PI / 180));
-
-      const latMin = lat - deltaLat;
-      const latMax = lat + deltaLat;
-      const lngMin = lng - deltaLng;
-      const lngMax = lng + deltaLng;
-
-      // ── Estratégia 1: cast float8 via PostgREST ──────────────────────────
-      // Funciona corretamente mesmo quando a coluna lat/lng é TEXT no banco,
-      // pois o PostgreSQL converte antes de comparar.
-      const { data: castData, error: castError } = await supabase
-        .from('farmacias')
-        .select('*')
-        .filter('lat::float8', 'gte', latMin)
-        .filter('lat::float8', 'lte', latMax)
-        .filter('lng::float8', 'gte', lngMin)
-        .filter('lng::float8', 'lte', lngMax)
-        .limit(500);
-
-      let candidatos: any[] = [];
-
-      if (!castError && castData && castData.length > 0) {
-        candidatos = castData;
-      } else {
-        // ── Estratégia 2: fallback — 2 páginas em paralelo ───────────────
-        // Busca 2000 registros em paralelo para aumentar a cobertura
-        const [p1, p2] = await Promise.all([
-          supabase.from('farmacias').select('*').range(0, 999),
-          supabase.from('farmacias').select('*').range(1000, 1999),
-        ]);
-
-        if (p1.data) candidatos = candidatos.concat(p1.data);
-        if (p2.data) candidatos = candidatos.concat(p2.data);
-      }
-
-      if (candidatos.length === 0) return [];
-
-      // Filtra com Haversine (preciso, independe do tipo da coluna)
-      const rows = mapRows(candidatos);
-      return rows
-        .filter((f) => !isNaN(f.lat) && !isNaN(f.lng))
+      return (await carregar())
         .map((f) => ({ ...f, distancia: haversineKm(lat, lng, f.lat, f.lng) }))
         .filter((f) => f.distancia <= raioKm)
         .sort((a, b) => a.distancia - b.distancia);
@@ -86,37 +72,11 @@ export function useFarmaciasProximas(
   });
 }
 
-
 // ─── Lista de cidades únicas por UF (para autocomplete) ───────────────────────
-// IMPORTANTE: só busca quando UF estiver selecionada — evita paginação de todo o Brasil
 export function useCidades(uf?: string) {
   return useQuery({
     queryKey: ['cidades', uf],
-    queryFn: async () => {
-      if (!uf) return [];
-
-      const PAGE = 1000;
-      let from = 0;
-      let allData: string[] = [];
-
-      while (true) {
-        const { data, error } = await supabase
-          .from('farmacias')
-          .select('municipio')
-          .eq('uf', uf)
-          .range(from, from + PAGE - 1)
-          .order('municipio');
-
-        if (error) throw new Error(error.message);
-        if (!data || data.length === 0) break;
-
-        allData = allData.concat(data.map((d: any) => d.municipio as string));
-        if (data.length < PAGE) break; // última página
-        from += PAGE;
-      }
-
-      return Array.from(new Set(allData)).filter(Boolean).sort();
-    },
+    queryFn: async () => unicos((await carregar(uf)).map((f) => f.cidade)),
     enabled: !!uf,            // ← só busca quando UF for selecionada
     staleTime: 10 * 60 * 1000,
   });
@@ -126,53 +86,14 @@ export function useCidades(uf?: string) {
 export function useBairros(uf?: string, cidade?: string) {
   return useQuery({
     queryKey: ['bairros', uf, cidade],
-    queryFn: async () => {
-      if (!uf || !cidade) return [];
-
-      const PAGE = 1000;
-      let from = 0;
-      let allData: string[] = [];
-
-      while (true) {
-        const { data, error } = await supabase
-          .from('farmacias')
-          .select('bairro')
-          .eq('uf', uf)
-          .ilike('municipio', `%${cidade}%`)
-          .range(from, from + PAGE - 1)
-          .order('bairro');
-
-        if (error) throw new Error(error.message);
-        if (!data || data.length === 0) break;
-
-        allData = allData.concat(data.map((d: any) => d.bairro as string));
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-
-      return Array.from(new Set(allData)).filter(Boolean).sort();
-    },
+    queryFn: async () =>
+      unicos((await carregar(uf)).filter((f) => contem(f.cidade, cidade)).map((f) => f.bairro)),
     enabled: !!uf && !!cidade,  // ← só busca quando ambos estiverem preenchidos
     staleTime: 5 * 60 * 1000,
   });
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function mapRows(data: any[]): Farmacia[] {
-  return data.map((item: any) => ({
-    id: item.id ?? Math.random(),
-    nome: item.farmacia || 'Farmácia sem nome',
-    endereco: item.endereco || 'Endereço não informado',
-    bairro: item.bairro || '',
-    cidade: item.municipio || '',
-    uf: item.uf || '',
-    lat: parseFloat(item.lat),
-    lng: parseFloat(item.lng),
-    telefone: item.telefone || '',
-    distancia: undefined,
-  }));
-}
-
 /** Fórmula de Haversine — retorna distância em km entre dois pontos GPS */
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
