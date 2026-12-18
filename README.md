@@ -29,7 +29,7 @@ O portal oficial disponibiliza os dados como uma planilha estática. O mecanismo
 
 ## 🔩 Pipeline de Dados
 
-A base oficial fornece apenas endereços em texto — sem coordenadas. Para localizar no mapa as **28.552 farmácias** da base, construí um pipeline local em Python com três etapas:
+A base oficial fornece apenas endereços em texto — sem coordenadas. Para localizar no mapa as **28 mil farmácias** da base, construí um pipeline local em Python com três etapas:
 
 **1. Extração e limpeza**
 
@@ -68,18 +68,18 @@ Para lidar com os limites de requisição da API, o pipeline implementa *retry* 
 
 Qualquer resultado abaixo disso (`GEOMETRIC_CENTER`, `APPROXIMATE`) é descartado — não aparece no mapa.
 
-**3. Resultado**
+**3. Resultado** (conferência de 18/12/2026; os números mudam a cada atualização mensal e o rodapé do site mostra os atuais)
 
 | Métrica | Valor |
 |---|---|
-| Total de farmácias na base | 28.552 |
-| Geocodificadas com precisão | 23.483 |
-| Descartadas por cair fora do próprio município | 250 |
-| **Localizadas no mapa** | **23.233** |
-| Aproveitamento | **81,4%** |
+| Total de farmácias na base | 28.225 |
+| Geocodificadas com precisão | 23.075 |
+| Descartadas por cair fora do próprio município | 251 |
+| **Localizadas no mapa** | **22.824** |
+| Aproveitamento | **80,9%** |
 | Erros de API | 0 |
 
-Os 18,6% restantes foram descartados por imprecisão, por ausência de endereço utilizável nos dados do governo ou porque a coordenada caiu em outra cidade — não por falha do pipeline.
+Os 19,1% restantes foram descartados por imprecisão, por ausência de endereço utilizável nos dados do governo ou porque a coordenada caiu em outra cidade — não por falha do pipeline.
 
 **4. Atualização mensal**
 
