@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Search, MapPin, Info, Loader2, ChevronDown } from "lucide-react";
 import { MapView } from "./MapView";
 import { FarmaciaCard } from "./FarmaciaCard";
-import { FARMACIAS_MOCK, ESTADOS_BRASIL } from "@/data/mock";
+import { ESTADOS_BRASIL } from "@/data/mock";
 import { useFarmacias, useFarmaciasProximas, useCidades, useBairros } from "@/hooks/useFarmacias";
 import { semAcento } from "@/lib/utils";
 
@@ -137,7 +137,7 @@ export function BuscaSection({ locationActive, userLocation }: BuscaSectionProps
     ? (resultadosProximos ?? [])
     : searched
     ? (resultadosFiltro ?? [])
-    : FARMACIAS_MOCK;
+    : [];
 
   const isLoading = modoGPS ? loadingGPS : loadingFiltro;
   const error = modoGPS ? errorProximos : errorFiltro;
@@ -287,6 +287,12 @@ export function BuscaSection({ locationActive, userLocation }: BuscaSectionProps
             {/* Contagem */}
             {mostandoTexto && (
               <p className="text-xs font-semibold text-gray-500 text-center">{mostandoTexto}</p>
+            )}
+
+            {!modoGPS && !searched && (
+              <p className="text-center text-gray-500 text-base py-6">
+                Escolha o estado e a cidade, ou use sua localização, para ver as farmácias no mapa.
+              </p>
             )}
 
             {/* Estados de loading / erro / vazio */}

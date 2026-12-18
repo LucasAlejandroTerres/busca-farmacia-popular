@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
+import { toast } from "@/hooks/use-toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Header } from "@/components/Header";
 import { HeroSection } from "@/components/HeroSection";
@@ -19,31 +20,26 @@ function HomePage() {
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
   function handleUseLocation() {
+    const semGps = () => {
+      setLocationLoading(false);
+      toast({
+        title: "Não deu para pegar sua localização",
+        description: "Escolha o estado e a cidade para buscar.",
+      });
+      document.getElementById("buscar")?.scrollIntoView({ behavior: "smooth" });
+    };
+    if (!navigator.geolocation) return semGps();
     setLocationLoading(true);
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-          setLocationActive(true);
-          setLocationLoading(false);
-          document.getElementById("mapa")?.scrollIntoView({ behavior: "smooth" });
-        },
-        () => {
-          setUserLocation({ lat: -25.4284, lng: -49.2733 });
-          setLocationActive(true);
-          setLocationLoading(false);
-          document.getElementById("mapa")?.scrollIntoView({ behavior: "smooth" });
-        },
-        { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
-      );
-    } else {
-      setTimeout(() => {
-        setUserLocation({ lat: -25.4284, lng: -49.2733 });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setLocationActive(true);
         setLocationLoading(false);
         document.getElementById("mapa")?.scrollIntoView({ behavior: "smooth" });
-      }, 800);
-    }
+      },
+      semGps,
+      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
+    );
   }
 
   return (
