@@ -88,7 +88,7 @@ def main():
 
     for idx in pendentes[:LIMITE_GOOGLE]:
         lat, lng, status = geocode_google.geocodificar(base.loc[idx])
-        base.loc[idx, ["lat", "lng", "geocode_status"]] = ["" if lat is None else lat, "" if lng is None else lng, status]
+        base.loc[idx, ["lat", "lng", "geocode_status"]] = ["" if lat is None else str(lat), "" if lng is None else str(lng), status]
         time.sleep(0.12)
 
     base.to_csv(CSV, index=False, encoding="utf-8-sig")
