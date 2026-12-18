@@ -219,3 +219,8 @@
     inset: -1px;
   }
 }
+
+/* Mapa mais limpo: tira a cor do OpenStreetMap e deixa os pinos em destaque */
+.leaflet-tile-pane {
+  filter: grayscale(1) brightness(1.08) contrast(0.9);
+}
