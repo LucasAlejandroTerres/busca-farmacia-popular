@@ -6,6 +6,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import atualizacao from "@/data/atualizacao.json";
+
+// null até a primeira atualização automática (etl/atualizar.py)
+const conferidoEm: string | null = atualizacao.conferido_em;
 import { Button } from "@/components/ui/button";
 
 export function FooterModal() {
@@ -26,6 +30,12 @@ export function FooterModal() {
             <ExternalLink className="w-3.5 h-3.5" />
             Fonte: Dados Oficiais do Ministério da Saúde
           </a>
+          {conferidoEm && (
+            <p className="text-xs text-gray-500">
+              Lista conferida em {conferidoEm.split("-").reverse().join("/")}:{" "}
+              {atualizacao.no_mapa.toLocaleString("pt-BR")} farmácias no mapa
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-4">

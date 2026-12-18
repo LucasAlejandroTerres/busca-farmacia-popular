@@ -81,6 +81,10 @@ Qualquer resultado abaixo disso (`GEOMETRIC_CENTER`, `APPROXIMATE`) é descartad
 
 Os 18,6% restantes foram descartados por imprecisão, por ausência de endereço utilizável nos dados do governo ou porque a coordenada caiu em outra cidade — não por falha do pipeline.
 
+**4. Atualização mensal**
+
+Todo dia 5, o GitHub Actions roda `etl/atualizar.py`: baixa a planilha oficial, compara com a base pelo CNPJ, localiza só as farmácias novas ou que mudaram de rua ou número (dentro da cota gratuita do Google) e confere se a coordenada caiu no município certo. Se a planilha vier muito diferente da base, nada é publicado. A data da última conferência aparece no rodapé do site.
+
 ---
 
 ## 🛠 Stack

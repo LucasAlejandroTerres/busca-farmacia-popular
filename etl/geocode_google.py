@@ -11,9 +11,6 @@ from dotenv import load_dotenv
 load_dotenv()
 API_KEY = os.getenv("GOOGLE_GEOCODING_API_KEY")
 
-if not API_KEY:
-    raise ValueError("Chave do Google não encontrada. Verifique o arquivo .env")
-
 INPUT_FILE  = os.path.join("data", "farmacias_clean.csv")
 OUTPUT_FILE = os.path.join("data", "farmacias_geocoded.csv")
 
@@ -70,6 +67,10 @@ def normalizar_texto(texto: str) -> str:
         .upper()
         .strip()
     )
+
+def so_letras(texto: str) -> str:
+    """"Santa Bárbara d'Oeste" e "SANTA BARBARA D OESTE" viram o mesmo texto."""
+    return re.sub(r'[^A-Z0-9]', '', normalizar_texto(texto))
 
 def limpar_endereco(endereco) -> str:
     if pd.isna(endereco) or not isinstance(endereco, str):
@@ -143,6 +144,13 @@ def geocodificar(row) -> tuple:
         if location_type in PRECISAO_ACEITA:
             lat = resultado['geometry']['location']['lat']
             lng = resultado['geometry']['location']['lng']
+            # Endereço comum ("RUA DO COMERCIO 99") às vezes cai em outra cidade
+            municipio_google = next(
+                (c['long_name'] for c in resultado.get('address_components', [])
+                 if 'administrative_area_level_2' in c['types']), ''
+            )
+            if so_letras(municipio_google) != so_letras(cidade):
+                return lat, lng, 'fora_do_municipio'
             return lat, lng, 'sucesso'
         else:
             return None, None, f'impreciso_{location_type}'
@@ -156,6 +164,9 @@ def geocodificar(row) -> tuple:
 # ─── Pipeline principal ───────────────────────────────────────────────────────
 
 def main():
+    if not API_KEY:
+        raise ValueError("Chave do Google não encontrada. Verifique o arquivo .env")
+
     if os.path.exists(OUTPUT_FILE):
         print("Checkpoint encontrado — retomando de onde parou...")
         df = pd.read_csv(OUTPUT_FILE, dtype=str)
