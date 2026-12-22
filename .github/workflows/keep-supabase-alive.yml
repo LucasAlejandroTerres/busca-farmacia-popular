@@ -1,36 +1,20 @@
-# ─────────────────────────────────────────────────────────────
-# Keep Supabase Alive
-# Faz um ping leve na API do Supabase uma vez por semana.
-# Isso conta como "atividade de banco" e evita que o projeto
-# seja pausado automaticamente pelo plano gratuito.
-# ─────────────────────────────────────────────────────────────
-name: Keep Supabase Alive
+# O plano gratuito do Supabase pausa o projeto sem uso. Uma consulta por semana evita isso.
+name: Manter o Supabase ativo
 
 on:
   schedule:
-    - cron: "0 8 * * 1"   # Toda segunda-feira às 08:00 UTC
+    - cron: "0 8 * * 1"  # segunda, 05:00 em Brasília
   workflow_dispatch:
 
 jobs:
-  ping:
+  consultar:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Ping Supabase REST API
-        env:
+      - env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+          curl --fail --silent --show-error --output /dev/null \
             "${SUPABASE_URL}/rest/v1/farmacias?select=id&limit=1" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
-            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
-
-          echo "Status HTTP: $STATUS"
-
-          if [ "$STATUS" -ne 200 ]; then
-            echo "❌ Supabase respondeu com status $STATUS"
-            exit 1
-          fi
-
-          echo "✅ Supabase está ativo e respondendo."
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}"

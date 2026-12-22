@@ -3,6 +3,7 @@
 1. Baixa a planilha oficial do Ministério da Saúde.
 2. Compara com data/farmacias_geocoded.csv pelo CNPJ: mantém a coordenada de quem não mudou,
    tira quem foi descredenciado e marca como pendente quem é novo ou mudou de endereço.
+   Quem deu erro na API no mês anterior também volta para a fila.
 3. Geocodifica só as pendentes (no máximo LIMITE_GOOGLE por rodada, dentro da cota grátis).
 4. Gera os JSON do site e a data da conferência.
 
@@ -15,6 +16,7 @@ import re
 import sys
 import time
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
@@ -27,7 +29,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 CSV = RAIZ / "data" / "farmacias_geocoded.csv"
 INFO = RAIZ / "frontend/Farmacia-Acessivel/artifacts/busca-farmacia/src/data/atualizacao.json"
 
-# ponytail: teto fixo; o Google dá 10 mil consultas grátis por mês e uma atualização normal usa dezenas
+# O Google dá 10 mil consultas grátis por mês e uma atualização normal usa dezenas
 LIMITE_GOOGLE = 2000
 VARIACAO_MAXIMA = 0.10  # a base nunca mudou 10% de um mês para o outro
 
@@ -52,17 +54,16 @@ def juntar(atual: pd.DataFrame, nova: pd.DataFrame) -> pd.DataFrame:
     for _, r in nova.iterrows():
         a = antigas.get(cnpj(r["cnpj"]))
         if a is not None and mesmo_lugar(a, r):
-                for c in ("lat", "lng", "geocode_status"):
-                    r[c] = a[c]
+            for c in ("lat", "lng", "geocode_status"):
+                r[c] = a[c]
         linhas.append(r)
     return pd.DataFrame(linhas)
 
 
 def baixar():
-    # ponytail: PLANILHA_LOCAL só serve para testar sem baixar de novo
+    # PLANILHA_LOCAL só serve para testar sem baixar de novo
     local = os.getenv("PLANILHA_LOCAL")
     if local:
-        from io import BytesIO
         return BytesIO(Path(local).read_bytes())
     return parse_farmacias.download_xlsx(parse_farmacias.URL_XLSX)
 
@@ -77,7 +78,7 @@ def main():
         sys.exit(f"Planilha estranha: {len(nova)} farmácias contra {len(atual)}. Nada foi gravado.")
 
     base = juntar(atual, nova)
-    pendentes = base.index[base["geocode_status"] == "pendente"]
+    pendentes = base.index[geocode_google.pendente(base["geocode_status"])]
     saiu = len(set(map(cnpj, atual["cnpj"])) - set(map(cnpj, nova["cnpj"])))
     print(f"{len(base)} na planilha, {saiu} descredenciadas, {len(pendentes)} para localizar")
 
@@ -89,7 +90,7 @@ def main():
     for idx in pendentes[:LIMITE_GOOGLE]:
         lat, lng, status = geocode_google.geocodificar(base.loc[idx])
         base.loc[idx, ["lat", "lng", "geocode_status"]] = ["" if lat is None else str(lat), "" if lng is None else str(lng), status]
-        time.sleep(0.12)
+        time.sleep(geocode_google.PAUSA)
 
     base.to_csv(CSV, index=False, encoding="utf-8-sig")
     gerar_json.main()

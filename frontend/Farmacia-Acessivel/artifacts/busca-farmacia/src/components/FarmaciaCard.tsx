@@ -1,51 +1,38 @@
-import { MapPin, Navigation } from "lucide-react";
-import type { Farmacia } from "@/data/mock";
+import { Navigation } from "lucide-react";
+import type { Farmacia } from "@/hooks/useFarmacias";
+import { rotaGoogleMaps } from "@/lib/utils";
 
 interface FarmaciaCardProps {
   farmacia: Farmacia;
-  onClick?: () => void;
-  selected?: boolean;
+  selecionada: boolean;
+  onVerNoMapa: () => void;
 }
 
-function googleMapsUrl(lat: number, lng: number) {
-  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-}
-
-export function FarmaciaCard({ farmacia, onClick, selected }: FarmaciaCardProps) {
+export function FarmaciaCard({ farmacia: f, selecionada, onVerNoMapa }: FarmaciaCardProps) {
   return (
-    <div
-      onClick={onClick}
-      className={`cursor-pointer rounded-2xl p-4 border transition-all ${
-        selected
-          ? "border-green-500 bg-green-50 shadow-md"
-          : "border-gray-100 bg-white shadow-sm hover:shadow-md hover:border-green-200"
-      }`}
-    >
+    <div className={`rounded-xl p-4 border flex flex-col ${selecionada ? "border-green-600 bg-green-50" : "border-gray-200 bg-white"}`}>
       <div className="flex items-start justify-between gap-2 mb-2">
-        <h3 className="font-bold text-gray-900 text-lg leading-snug">{farmacia.nome}</h3>
-        {farmacia.distancia !== undefined && (
-          <span className="shrink-0 inline-flex items-center gap-1 bg-green-100 text-green-700 text-sm font-semibold px-2.5 py-0.5 rounded-full">
-            <MapPin className="w-3.5 h-3.5" />
-            {farmacia.distancia}km
-          </span>
+        <h3 className="font-bold text-gray-900 text-lg leading-snug">{f.nome}</h3>
+        {f.distancia !== undefined && (
+          <span className="shrink-0 text-green-800 font-semibold">{f.distancia.toLocaleString("pt-BR")} km</span>
         )}
       </div>
-      <p className="text-gray-600 text-base mb-1">
-        {farmacia.endereco} — {farmacia.bairro}
-      </p>
-      <p className="text-gray-500 text-sm">
-        {farmacia.cidade} / {farmacia.uf}
-      </p>
-      <a
-        href={googleMapsUrl(farmacia.lat, farmacia.lng)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        className="mt-3 inline-flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-3 py-1.5 rounded-lg transition-colors"
-      >
-        <Navigation className="w-3.5 h-3.5" />
-        Como chegar
-      </a>
+      <p className="text-gray-600">{[f.endereco, f.bairro].filter(Boolean).join(", ")}</p>
+      <p className="text-gray-600 text-sm mb-3">{f.cidade}, {f.uf}</p>
+      <div className="mt-auto flex gap-2 text-sm font-bold">
+        <a
+          href={rotaGoogleMaps(f.lat, f.lng)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 bg-green-700 hover:bg-green-800 text-white px-3 py-2 rounded-lg"
+        >
+          <Navigation className="w-3.5 h-3.5" />
+          Como chegar
+        </a>
+        <button onClick={onVerNoMapa} className="px-3 py-2 rounded-lg text-green-800 hover:bg-green-100">
+          Ver no mapa
+        </button>
+      </div>
     </div>
   );
 }

@@ -8,7 +8,7 @@ O governo publica a lista de farmácias em planilha e tem uma busca por estado, 
 
 ## O que dá para fazer
 
-- Ver as farmácias próximas usando a localização do celular ou do computador.
+- Ver as farmácias próximas usando a localização do celular ou do computador. Se não houver nenhuma a até 5 km, o site mostra as mais próximas.
 - Filtrar por estado, município e bairro, sem compartilhar a localização.
 - Abrir a rota no Google Maps.
 - Buscar um medicamento pelo nome comercial ou pelo princípio ativo.
@@ -37,7 +37,7 @@ As outras 19,1% não aparecem no mapa, por endereço incompleto ou coordenada im
 
 ## Tecnologias
 
-React, TypeScript, Vite, Tailwind e Leaflet com OpenStreetMap no site. Python e pandas nos dados. Hospedado na Vercel.
+React, TypeScript, Tailwind e Leaflet com OpenStreetMap no site. Python e pandas nos dados. Hospedado na Vercel.
 
 ## Como rodar
 

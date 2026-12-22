@@ -1,82 +1,53 @@
 import { useState } from "react";
-import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/components/ui/toaster";
-import { toast } from "@/hooks/use-toast";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { Header } from "@/components/Header";
 import { HeroSection } from "@/components/HeroSection";
 import { BuscaSection } from "@/components/BuscaSection";
 import { MedicamentosSection } from "@/components/MedicamentosSection";
 import { FAQSection } from "@/components/FAQSection";
-import { FooterModal } from "@/components/FooterModal";
-import NotFound from "@/pages/not-found";
+import { Footer } from "@/components/Footer";
 
-const queryClient = new QueryClient();
+// Os dados são arquivos estáticos: não mudam enquanto a página está aberta.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity, retry: 1, refetchOnWindowFocus: false } },
+});
 
-function HomePage() {
-  const [locationActive, setLocationActive] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+export default function App() {
+  const [local, setLocal] = useState<{ lat: number; lng: number } | null>(null);
+  const [localizando, setLocalizando] = useState(false);
+  const [semLocal, setSemLocal] = useState(false);
 
-  function handleUseLocation() {
-    const semGps = () => {
-      setLocationLoading(false);
-      toast({
-        title: "Não deu para pegar sua localização",
-        description: "Escolha o estado e a cidade para buscar.",
-      });
-      document.getElementById("buscar")?.scrollIntoView({ behavior: "smooth" });
+  function usarLocalizacao() {
+    const falhou = () => {
+      setLocalizando(false);
+      setSemLocal(true);
     };
-    if (!navigator.geolocation) return semGps();
-    setLocationLoading(true);
+    setSemLocal(false);
+    if (!navigator.geolocation) return falhou();
+    setLocalizando(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        setLocationActive(true);
-        setLocationLoading(false);
+      ({ coords }) => {
+        setLocal({ lat: coords.latitude, lng: coords.longitude });
+        setLocalizando(false);
         document.getElementById("mapa")?.scrollIntoView({ behavior: "smooth" });
       },
-      semGps,
-      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
+      falhou,
+      { timeout: 10000, enableHighAccuracy: true },
     );
   }
 
   return (
-    <div className="min-h-screen bg-white">
-      <Header />
-      {/* pt-16 para compensar o header fixo (h ≈ 64px) */}
-      <main className="pt-16">
-        <HeroSection onUseLocation={handleUseLocation} loading={locationLoading} />
-        <BuscaSection locationActive={locationActive} userLocation={userLocation} />
-        <MedicamentosSection />
-        <FAQSection />
-      </main>
-      <FooterModal />
-    </div>
-  );
-}
-
-function Router() {
-  return (
-    <Switch>
-      <Route path="/" component={HomePage} />
-      <Route component={NotFound} />
-    </Switch>
-  );
-}
-
-function App() {
-  return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
+      <div className="min-h-screen bg-white">
+        <Header />
+        <main className="pt-16">
+          <HeroSection onUsarLocalizacao={usarLocalizacao} localizando={localizando} semLocal={semLocal} />
+          <BuscaSection local={local} />
+          <MedicamentosSection />
+          <FAQSection />
+        </main>
+        <Footer />
+      </div>
     </QueryClientProvider>
   );
 }
-
-export default App;

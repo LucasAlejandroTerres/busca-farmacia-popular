@@ -6,18 +6,20 @@ import re
 import unicodedata
 from dotenv import load_dotenv
 
-# ─── Configurações ───────────────────────────────────────────────────────────
+# Configurações
 
 load_dotenv()
 API_KEY = os.getenv("GOOGLE_GEOCODING_API_KEY")
 
-INPUT_FILE  = os.path.join("data", "farmacias_clean.csv")
+INPUT_FILE = os.path.join("data", "farmacias_clean.csv")
 OUTPUT_FILE = os.path.join("data", "farmacias_geocoded.csv")
 
 PRECISAO_ACEITA = {"ROOFTOP", "RANGE_INTERPOLATED"}
-MAX_RETRIES     = 3
+URL_API = 'https://maps.googleapis.com/maps/api/geocode/json'
+FALHA_PASSAGEIRA = {'OVER_QUERY_LIMIT', 'UNKNOWN_ERROR', 'ERRO_CONEXAO'}
+PAUSA = 0.12  # segundos entre consultas, para ficar no limite do Google
 
-# ─── Limpeza de endereço ─────────────────────────────────────────────────────
+# Limpeza de endereço
 
 ABREVIACOES = {
     r'\bR\b\.?':        'RUA',
@@ -84,35 +86,18 @@ def limpar_endereco(endereco) -> str:
     e = re.sub(r'\s+', ' ', e).strip().strip(',').strip()
     return e
 
-# ─── Geocodificação com retry ─────────────────────────────────────────────────
+# Geocodificação com retry
 
-def chamar_api(params: dict, tentativa: int = 1) -> dict:
-    """Chama a API do Google com retry exponencial em caso de rate limit."""
-    try:
-        resp = requests.get(
-            'https://maps.googleapis.com/maps/api/geocode/json',
-            params=params,
-            timeout=10
-        )
-        data = resp.json()
-        status = data.get('status')
-
-        # Rate limit — espera e tenta de novo
-        if status in ('OVER_QUERY_LIMIT', 'REQUEST_DENIED') and tentativa <= MAX_RETRIES:
-            espera = 2 ** tentativa  # 2s, 4s, 8s
-            print(f"\n  [rate limit] aguardando {espera}s (tentativa {tentativa}/{MAX_RETRIES})...")
-            time.sleep(espera)
-            return chamar_api(params, tentativa + 1)
-
-        return data
-
-    except Exception as e:
-        if tentativa <= MAX_RETRIES:
-            espera = 2 ** tentativa
-            print(f"\n  [erro conexão] aguardando {espera}s...")
-            time.sleep(espera)
-            return chamar_api(params, tentativa + 1)
-        return {'status': 'ERRO_CONEXAO'}
+def chamar_api(params: dict) -> dict:
+    """Chama a API do Google. Em falha passageira, espera 2, 4 e 8 segundos e tenta de novo."""
+    for espera in (2, 4, 8, None):
+        try:
+            data = requests.get(URL_API, params=params, timeout=10).json()
+        except (requests.RequestException, ValueError):
+            data = {'status': 'ERRO_CONEXAO'}
+        if espera is None or data.get('status') not in FALHA_PASSAGEIRA:
+            return data
+        time.sleep(espera)
 
 
 def geocodificar(row) -> tuple:
@@ -161,71 +146,36 @@ def geocodificar(row) -> tuple:
     else:
         return None, None, f'erro_{status}'
 
-# ─── Pipeline principal ───────────────────────────────────────────────────────
+# Pipeline principal
+
+def pendente(status: pd.Series) -> pd.Series:
+    """Quem ainda não foi localizado ou caiu em erro da API. Endereço impreciso não é repetido, porque cada consulta conta na cota."""
+    return status.eq('pendente') | status.str.startswith('erro')
+
 
 def main():
     if not API_KEY:
-        raise ValueError("Chave do Google não encontrada. Verifique o arquivo .env")
+        raise SystemExit("Falta GOOGLE_GEOCODING_API_KEY no arquivo .env")
 
     if os.path.exists(OUTPUT_FILE):
-        print("Checkpoint encontrado — retomando de onde parou...")
-        df = pd.read_csv(OUTPUT_FILE, dtype=str)
+        df = pd.read_csv(OUTPUT_FILE, dtype=str)  # continua de onde parou
     else:
-        print("Iniciando geocodificação com Google Geocoding API...")
         df = pd.read_csv(INPUT_FILE, dtype=str)
-        df['lat']            = None
-        df['lng']            = None
         df['geocode_status'] = 'pendente'
 
-    pendentes = df[
-        df['lat'].isna() | df['geocode_status'].eq('pendente')
-    ].index
+    fila = df.index[pendente(df['geocode_status'].fillna('pendente'))]
+    print(f"{len(fila)} farmácias para localizar, custo máximo de US$ {len(fila) * 0.005:.2f}")
 
-    total = len(pendentes)
-    print(f"Registros na fila: {total}")
-    print(f"Estimativa de custo: ${total * 0.005:.2f} USD\n")
-
-    for i, idx in enumerate(pendentes, 1):
-        row = df.loc[idx]
-        cidade_uf    = f"{row.get('municipio', '')}/{row.get('uf', '')}"
-        endereco_raw = str(row.get('endereco', ''))[:40]
-        print(f"[{i}/{total}] {cidade_uf} | {endereco_raw}...")
-
-        lat, lng, status = geocodificar(row)
-
-        df.loc[idx, 'lat']            = lat
-        df.loc[idx, 'lng']            = lng
-        df.loc[idx, 'geocode_status'] = status
-
+    for i, idx in enumerate(fila, 1):
+        df.loc[idx, ['lat', 'lng', 'geocode_status']] = geocodificar(df.loc[idx])
         if i % 100 == 0:
             df.to_csv(OUTPUT_FILE, index=False, encoding='utf-8-sig')
-            sucessos = (df['geocode_status'] == 'sucesso').sum()
-            print(f"  💾 Checkpoint salvo — {sucessos} com coordenada exata até agora")
-
-        # 0.12s = ~8 req/s — dentro do limite do Google
-        time.sleep(0.12)
+            print(f"{i} de {len(fila)}")
+        time.sleep(PAUSA)
 
     df.to_csv(OUTPUT_FILE, index=False, encoding='utf-8-sig')
+    print(df['geocode_status'].value_counts().to_string())
 
-    print("\n" + "─" * 50)
-    print("✅ GEOCODIFICAÇÃO CONCLUÍDA")
-    print("─" * 50)
-
-    status_counts = df['geocode_status'].value_counts()
-    total_geral   = len(df)
-    sucesso       = status_counts.get('sucesso', 0)
-    sem_resultado = status_counts.get('sem_resultado', 0)
-    sem_endereco  = status_counts.get('sem_endereco', 0)
-    imprecisos    = sum(v for k, v in status_counts.items() if k.startswith('impreciso'))
-    erros         = sum(v for k, v in status_counts.items() if k.startswith('erro'))
-
-    print(f"Total de farmácias:           {total_geral}")
-    print(f"  ✅ Geocodificadas (exatas):  {sucesso} ({sucesso/total_geral*100:.1f}%)")
-    print(f"  ❌ Sem resultado:            {sem_resultado}")
-    print(f"  ❌ Sem endereço:             {sem_endereco}")
-    print(f"  ⚠️  Imprecisas (descartadas): {imprecisos}")
-    print(f"  ⚠️  Erros de API:             {erros}")
-    print(f"\nAproveitamento no mapa:       {sucesso/total_geral*100:.1f}%")
 
 if __name__ == "__main__":
     main()

@@ -1,41 +1,37 @@
 import { MapPin, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 interface HeroSectionProps {
-  onUseLocation: () => void;
-  loading: boolean;
+  onUsarLocalizacao: () => void;
+  localizando: boolean;
+  semLocal: boolean;
 }
 
-export function HeroSection({ onUseLocation, loading }: HeroSectionProps) {
+export function HeroSection({ onUsarLocalizacao, localizando, semLocal }: HeroSectionProps) {
+  const Icone = localizando ? Loader2 : MapPin;
   return (
-    <section className="bg-gradient-to-b from-green-50 to-white pt-24 pb-12 px-4 text-center">
+    <section className="bg-green-50 pt-20 pb-12 px-4 text-center">
       <div className="max-w-2xl mx-auto">
-        <div className="pt-8">
-          <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 mb-4 leading-tight">
-            Encontre farmácias credenciadas ao{" "}
-            <span className="text-green-600">Farmácia Popular</span>
-          </h1>
-        </div>
-        <p className="text-xl md:text-2xl text-gray-600 mb-8 leading-relaxed">
-          Localize os pontos de retirada de remédios gratuitos{" "}
-          <strong>perto de você.</strong>
+        <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 mb-4 leading-tight">
+          Farmácias do <span className="text-green-700">Farmácia Popular</span> perto de você
+        </h1>
+        <p className="text-xl text-gray-600 mb-8 leading-relaxed">
+          Veja no mapa onde retirar remédios, fraldas e absorventes de graça.
         </p>
-        <Button
-          size="lg"
-          className="bg-green-600 hover:bg-green-700 text-white text-xl font-bold py-6 px-8 rounded-2xl shadow-lg shadow-green-200 transition-all hover:shadow-green-300 hover:scale-105 w-full sm:w-auto"
-          onClick={onUseLocation}
-          disabled={loading}
+        <button
+          className="inline-flex items-center justify-center bg-green-700 hover:bg-green-800 text-white text-xl font-bold py-4 px-8 disabled:opacity-60 rounded-xl w-full sm:w-auto"
+          onClick={onUsarLocalizacao}
+          disabled={localizando}
         >
-          {loading ? (
-            <Loader2 className="w-6 h-6 mr-2 animate-spin" />
-          ) : (
-            <MapPin className="w-6 h-6 mr-2" />
-          )}
-          {loading ? "Buscando farmácias próximas..." : "Usar minha localização atual"}
-        </Button>
-        <p className="mt-4 text-gray-400 text-base">
-          ou pesquise por cidade logo abaixo
-        </p>
+          <Icone className={`w-6 h-6 mr-2 ${localizando ? "animate-spin" : ""}`} />
+          {localizando ? "Buscando sua localização..." : "Usar minha localização"}
+        </button>
+        {semLocal ? (
+          <p role="alert" className="mt-4 text-red-700 text-base">
+            Não deu para pegar sua localização. Escolha o estado e a cidade abaixo.
+          </p>
+        ) : (
+          <p className="mt-4 text-gray-600 text-base">ou procure pela cidade abaixo</p>
+        )}
       </div>
     </section>
   );
