@@ -1,127 +1,47 @@
-# Busca Farmácia Popular 💊🗺️
+# Busca Farmácia Popular
 
-> O programa Farmácia Popular já tem um mecanismo de busca — mas ele é ruim. Filtrar por estado, cidade e bairro funciona, mas não é intuitivo, não tem geolocalização e não resolve a pergunta mais básica do usuário: *qual farmácia credenciada está perto de mim agora?* Esse projeto reconstrói essa experiência do zero.
+Mapa das farmácias credenciadas no programa Farmácia Popular: [buscafarmaciapopular.com.br](https://www.buscafarmaciapopular.com.br)
 
-**[🌐 Acessar o projeto →](https://www.buscafarmaciapopular.com.br)**
+O governo publica a lista de farmácias em planilha e tem uma busca por estado, cidade e bairro, sem mapa nem localização. Este site mostra quais farmácias estão perto de quem procura.
 
+![Demonstração do site](docs/demo.gif)
 
-<div align="center">
-  <img src="docs/demo.gif" alt="Demo do projeto" width="800">
-</div>
+## O que dá para fazer
 
----
+- Ver as farmácias próximas usando a localização do celular ou do computador.
+- Filtrar por estado, município e bairro, sem compartilhar a localização.
+- Abrir a rota no Google Maps.
+- Buscar um medicamento pelo nome comercial ou pelo princípio ativo.
+- Consultar documentos e regras para retirada, incluindo fraldas geriátricas e Dignidade Menstrual.
 
-## 🔎 O Problema
+## Dados
 
-O portal oficial disponibiliza os dados como uma planilha estática. O mecanismo de busca existente filtra por estado, cidade e bairro, mas sem coordenadas geográficas ou geolocalização do usuário — localizar a farmácia mais próxima exige navegação manual por uma lista sem contexto espacial.
+A planilha do Ministério da Saúde traz só o endereço em texto. Os scripts em `etl/` transformam isso em pontos no mapa:
 
----
+1. `parse_farmacias.py` baixa a planilha e padroniza os endereços: expande abreviações e remove complementos como sala e bloco.
+2. `geocode_google.py` busca as coordenadas na API do Google. Só ficam os resultados `ROOFTOP` (o imóvel exato) e `RANGE_INTERPOLATED` (posição estimada pela numeração da rua).
+3. `gerar_json.py` grava um arquivo JSON por estado, que o site lê.
 
-## ✅ O que o sistema oferece
+Todo dia 5, o GitHub Actions roda `atualizar.py`. Ele localiza só as farmácias novas ou que mudaram de endereço e confere se cada ponto caiu no município certo. Se a planilha vier muito diferente da base, nada é publicado.
 
-- 📍 **Geolocalização por GPS** — encontra farmácias credenciadas próximas da posição atual do usuário, sem precisar do nome do bairro.
-- 🗺️ **Navegação integrada** — ao selecionar uma farmácia, abre a rota diretamente no Google Maps.
-- 🔍 **Filtros manuais** — busca por Estado, Município e Bairro para quem prefere pesquisar sem compartilhar localização.
-- 💊 **Busca por nome comercial** — sistema de pesquisa que aceita tanto o nome de referência quanto o princípio ativo do medicamento.
-- 📋 **Orientações sobre retirada** — informações acessíveis sobre documentos necessários, regras de dispensação, Fraldas Geriátricas e Dignidade Menstrual.
+Situação em 18/12/2026:
 
----
-
-## 🔩 Pipeline de Dados
-
-A base oficial fornece apenas endereços em texto — sem coordenadas. Para localizar no mapa as **28 mil farmácias** da base, construí um pipeline local em Python com três etapas:
-
-**1. Extração e limpeza**
-
-Download automatizado da planilha oficial do Ministério da Saúde via HTTP, com detecção dinâmica do cabeçalho real (o arquivo contém linhas institucionais antes dos dados).
-
-Os endereços da base chegam sem padronização: mesma rua grafada de formas diferentes, complementos misturados ao logradouro, registros sem número. O pipeline normaliza via regex antes de qualquer chamada à API:
-
-```python
-# 20+ abreviações mapeadas para o formato que a API interpreta corretamente
-ABREVIACOES = {
-    r'\bAVE\b\.?': 'AVENIDA',
-    r'\bCEL\b\.?': 'CORONEL',
-    r'\bPRA\b\.?': 'PRACA',
-    r'\bTRAV\b\.?': 'TRAVESSA',
-    # ...
-}
-
-# Complementos removidos antes da geocodificação
-TOKENS_REMOVER = (
-    r'\bSN\b', r'\bS/?N°?\b',       # sem número
-    r'\bSALA\s+\w+',                 # sala
-    r'\bBLOCO\s+\w+', r'\bBL\s+\w+',# bloco
-    r'\bCAIXA POSTAL\b.*',           # caixa postal
-    # ...
-)
-```
-
-**2. Geocodificação**
-
-Conversão de cada endereço textual em coordenadas via Google Maps Geocoding API.
-
-Para lidar com os limites de requisição da API, o pipeline implementa *retry* exponencial para chamadas com falha (`2s → 4s → 8s`). Além disso, possui um filtro rígido que só aceita resultados com as duas classificações mais altas de precisão da API:
-
-- `ROOFTOP` — O Google localizou o imóvel com precisão e fixou a coordenada diretamente sobre ele.
-- `RANGE_INTERPOLATED` — O Google confirmou a rua e a quadra, mas estima a posição com base na sequência numérica dos imóveis da rua (margem de erro de poucos metros).
-
-Qualquer resultado abaixo disso (`GEOMETRIC_CENTER`, `APPROXIMATE`) é descartado — não aparece no mapa.
-
-**3. Resultado** (conferência de 18/12/2026; os números mudam a cada atualização mensal e o rodapé do site mostra os atuais)
-
-| Métrica | Valor |
+| | Farmácias |
 |---|---|
-| Total de farmácias na base | 28.225 |
-| Geocodificadas com precisão | 23.075 |
-| Descartadas por cair fora do próprio município | 251 |
-| **Localizadas no mapa** | **22.824** |
-| Aproveitamento | **80,9%** |
-| Erros de API | 0 |
+| Na planilha oficial | 28.225 |
+| Com coordenada precisa | 23.075 |
+| Descartadas por cair em outro município | 251 |
+| No mapa | 22.824 (80,9%) |
 
-Os 19,1% restantes foram descartados por imprecisão, por ausência de endereço utilizável nos dados do governo ou porque a coordenada caiu em outra cidade — não por falha do pipeline.
+As outras 19,1% não aparecem no mapa, por endereço incompleto ou coordenada imprecisa. O rodapé do site mostra os números atuais.
 
-**4. Atualização mensal**
+## Tecnologias
 
-Todo dia 5, o GitHub Actions roda `etl/atualizar.py`: baixa a planilha oficial, compara com a base pelo CNPJ, localiza só as farmácias novas ou que mudaram de rua ou número (dentro da cota gratuita do Google) e confere se a coordenada caiu no município certo. Se a planilha vier muito diferente da base, nada é publicado. A data da última conferência aparece no rodapé do site.
+React, TypeScript, Vite, Tailwind e Leaflet com OpenStreetMap no site. Python e pandas nos dados. Hospedado na Vercel.
 
----
+## Como rodar
 
-## 🛠 Stack
-
-| Camada | Tecnologia |
-|---|---|
-| Frontend | React + TypeScript (Vite) |
-| Mapas | Leaflet / React Leaflet + OpenStreetMap |
-| UI | Tailwind CSS + Radix UI (shadcn/ui) |
-| Dados | Arquivos JSON estáticos, um por estado |
-| ETL | Python (pandas, requests, python-dotenv) |
-| Deploy | Vercel + domínio próprio |
-
----
-
-## 🗂 Estrutura do repositório
-
-```
-busca-farmacia-popular/
-├── etl/
-│   ├── parse_farmacias.py        # Extração e limpeza da planilha oficial
-│   ├── geocode_google.py         # Geocodificação via Google Maps API
-│   └── gerar_json.py             # Gera os JSON por estado que o site consulta
-├── data/
-│   ├── farmacias_clean.csv       # gerado pelo parse_farmacias.py
-│   └── farmacias_geocoded.csv    # gerado pelo geocode_google.py
-├── frontend/
-│   └── Farmacia-Acessivel/
-│       └── artifacts/
-│           └── busca-farmacia/   # Aplicação React
-├── docs/                         # Documentação e assets
-└── .env.example                  # Variáveis de ambiente necessárias
-```
-
----
-
-## 🚀 Rodando localmente
+O site:
 
 ```bash
 git clone https://github.com/LucasAlejandroTerres/busca-farmacia-popular.git
@@ -131,22 +51,17 @@ cd artifacts/busca-farmacia
 pnpm dev
 ```
 
-Para rodar o ETL do zero:
+Os dados, do zero. Precisa de uma chave da API de geocodificação do Google em `GOOGLE_GEOCODING_API_KEY`, no arquivo `.env`:
 
 ```bash
 pip install pandas requests python-dotenv openpyxl
-# Configure GOOGLE_GEOCODING_API_KEY no .env
 python etl/parse_farmacias.py
 python etl/geocode_google.py
 python etl/gerar_json.py
 ```
 
----
+## Autor
 
-## 👤 Autor
+Lucas Alejandro Terres, [LinkedIn](https://www.linkedin.com/in/lucasalejandroterres/)
 
-**Lucas Alejandro Terres**
-
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/lucasalejandroterres) [![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat&logo=github&logoColor=white)](https://github.com/LucasAlejandroTerres)
-
-Projeto independente. Dados baseados na lista oficial de farmácias credenciadas publicada pelo [Ministério da Saúde](https://www.gov.br/saude/pt-br/composicao/sectics/farmacia-popular).
+Projeto independente, sem vínculo com o governo. Os dados vêm da lista oficial do [Ministério da Saúde](https://www.gov.br/saude/pt-br/composicao/sectics/farmacia-popular).
